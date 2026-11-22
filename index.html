@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- pages 21 nov gap -->
+<!-- pages 22 nov order -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>G.Cole Rotation Optimizer</title>
@@ -1862,6 +1862,7 @@ const T4B_SKILLS = {
 };
 const T4B_TRAIN = {"a nabi": ["39L", "47L"]};
 const T4B_HEADS = ["N Kennedy", "A Roberts"];
+const T4B_ORDER = "A Sunny.A Wilson.B Sewell.C Oliver.C Wilson.D Atkinson.D Stone.D Eniolorunda.E Noble.G Bradley.J Skillcorn..K Murray.M Alsheikh.L Moscrop.M Wood.R Nazari.S Ray.S Sanderson.T Ibinson.M Bird.A Nabi.........A Roberts.N Kennedy".split(".");
 
 function normName(name) {
   return String(name || "").toLowerCase().replace(/\./g, "").replace(/\s+/g, " ").trim();
@@ -2637,6 +2638,17 @@ function sheetPeople(data, board) {
   return data.operators.filter((person) => person.reg || person.offline || placed.has(person.name));
 }
 
+function blankPerson() {
+  return { name: "", reg: false, offline: false, b1: false, b2: false, b3: false, trainSessions: 0, quals: {}, training: {}, blocked: {} };
+}
+
+function orderedPeople(data, board) {
+  const people = sheetPeople(data, board);
+  if (state.zoneId !== "trim-4-b") return people;
+  const byName = new Map(people.map((person) => [normName(person.name), person]));
+  return T4B_ORDER.map((name) => (name ? byName.get(normName(name)) || blankPerson() : blankPerson()));
+}
+
 function sheetOn(board, marks, name, station, shift) {
   const key = `${name}|${station}|${shift}`;
   if (marks.drop.includes(key)) return false;
@@ -2717,7 +2729,7 @@ function oldExcel(data, board, seats) {
   const gaps = state.zoneId === "trim-4-b" ? ["36R"] : [];
   const slots = state.zoneId === "trim-4-b" ? 25 : board.stations.length;
   const pad = Math.max(0, slots - board.stations.length);
-  return sheetPeople(data, board).map((person) => {
+  return orderedPeople(data, board).map((person) => {
     const cells = [];
     for (const station of board.stations) {
       for (const shift of [1, 2, 3]) {
@@ -2750,7 +2762,7 @@ function gridPicked(row, col) {
 }
 
 function oldSheet(data, board, seats, changed, fill) {
-  const people = sheetPeople(data, board);
+  const people = orderedPeople(data, board);
   const counts = new Map();
   for (const person of people) {
     for (const station of board.stations) {
@@ -2796,7 +2808,8 @@ function oldSheet(data, board, seats, changed, fill) {
         const label = `${person.name}, ${station}, session ${shift}${on ? ", on" : train ? ", training" : ", empty"}`;
         const col = 5 + (stationIndex + gapsBefore) * 3 + (shift - 1);
         const value = on || train ? "1" : "";
-        return `<td class="box ${tone} ${shift === 1 ? "g1" : ""}${gridPicked(row, col)}" data-r="${row}" data-c="${col}" data-v="${value}" data-toggle="1" data-name="${esc(person.name)}" data-station="${esc(station)}" data-shift="${shift}" aria-label="${esc(label)}">${value}${moved ? "·" : ""}</td>`;
+        const toggle = person.name ? ` data-toggle="1" data-name="${esc(person.name)}" data-station="${esc(station)}" data-shift="${shift}"` : "";
+        return `<td class="box ${tone} ${shift === 1 ? "g1" : ""}${gridPicked(row, col)}" data-r="${row}" data-c="${col}" data-v="${value}"${toggle} aria-label="${esc(label)}">${value}${moved ? "·" : ""}</td>`;
       }).join("");
       if (!gaps.includes(station)) return cells;
       const gapCol = 5 + (stationIndex + gapsBefore + 1) * 3;
@@ -2812,7 +2825,7 @@ function oldSheet(data, board, seats, changed, fill) {
     }).join("");
     const floats = [1, 2, 3].map((shift) => {
       const jobs = sessionJobs(board, seats, person.name, shift);
-      const can = jobs === 0 && !person.offline;
+      const can = jobs === 0 && !person.offline && !!person.name;
       const on = can && floatOn(board, person.name, shift);
       const col = floatStart + shift - 1;
       const mark = can ? ` data-float="1" data-name="${esc(person.name)}" data-shift="${shift}"` : "";
