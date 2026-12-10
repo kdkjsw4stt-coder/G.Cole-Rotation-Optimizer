@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- pages 22 nov order -->
+<!-- pages 10 dec closed -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>G.Cole Rotation Optimizer</title>
@@ -136,6 +136,11 @@ table { border-collapse: collapse; width: 100%; }
   .old-scroll { max-height: calc(100dvh - 16rem); }
 }
 .old .stn { background: #5b9bd5; color: #fff; font-weight: 700; border-color: #fff; padding: 4px 2px; }
+.old .stn.shut { background: #ff5a5a; }
+.stn-btn { min-height: 44px; min-width: 44px; border: 0; border-radius: 6px; padding: 4px; font: inherit; font-size: 12px; font-weight: 700; }
+.stn-btn.on { background: var(--good); color: #12161b; }
+.stn-btn.off { background: var(--bad); color: var(--bad-fg); }
+.rota tr.shut td { background: color-mix(in srgb, var(--bad) 30%, transparent); color: var(--bad-fg); }
 .old .s1 { background: #fff59a; color: #000; font-weight: 700; }
 .old .s2 { background: #7efbff; color: #000; font-weight: 700; }
 .old .s3 { background: #c8f7c5; color: #000; font-weight: 700; }
@@ -305,6 +310,7 @@ function E(e) {
     return {
         operators: r,
         stations: n,
+        closedStations: (Array.isArray(t.closedStations) ? t.closedStations : []).map((e) => String(e).trim()).filter((e) => n.includes(e)),
         weekHistory: i ?? {},
         weekArchive: a ?? {},
         pins: T(t.pins),
@@ -314,6 +320,49 @@ function E(e) {
         selectedDay: S.includes(t.selectedDay) ? t.selectedDay : M(),
         dayPlans: F(t.dayPlans)
     }
+}
+
+function openStations(data) {
+  const closed = new Set(data.closedStations || []);
+  return data.stations.filter((station) => !closed.has(station));
+}
+
+function stationClosed(station) {
+  return (state.data.closedStations || []).includes(station);
+}
+
+function stampClosed(result, data) {
+  const grid = { ...result };
+  for (const station of data.stations) {
+    if ((data.closedStations || []).includes(station)) grid[station] = { 1: null, 2: null, 3: null };
+    else if (!grid[station]) grid[station] = { 1: null, 2: null, 3: null };
+  }
+  return grid;
+}
+
+function drop40L(data) {
+  if (!data.stations || !data.stations.includes("40L")) return;
+  data.stations = data.stations.filter((station) => station !== "40L");
+  data.closedStations = (data.closedStations || []).filter((station) => station !== "40L");
+  data.pins = (data.pins || []).filter((pin) => pin.station !== "40L");
+  for (const person of data.operators || []) {
+    delete person.quals["40L"];
+    delete person.training["40L"];
+    delete person.blocked["40L"];
+  }
+  for (const plan of Object.values(data.dayPlans || {})) {
+    if (!plan || !plan.board) continue;
+    plan.board.stations = (plan.board.stations || []).filter((station) => station !== "40L");
+    if (plan.board.result) delete plan.board.result["40L"];
+  }
+}
+
+function moveChoices(stations, moving) {
+  const rest = stations.filter((station) => station !== moving);
+  const spots = [{ index: 0, label: rest.length ? `Before ${rest[0]}` : "At the start" }];
+  for (let index = 1; index < rest.length; index += 1) spots.push({ index, label: `Between ${rest[index - 1]} and ${rest[index]}` });
+  if (rest.length) spots.push({ index: rest.length, label: `After ${rest[rest.length - 1]}` });
+  return spots;
 }
 
 function D(e, t) {
@@ -1731,6 +1780,9 @@ const ui = {
   newStation: "",
   removeOp: "",
   removeStn: "",
+  moveOpen: false,
+  moveStation: "",
+  moveAt: "0",
   dataPasteOpen: false,
   dataPaste: "",
   dataMsg: "",
@@ -2092,6 +2144,10 @@ function hydrate() {
     hintOn = localStorage.getItem(KEY_HINT) !== "0";
     zoneBook = loadZoneBook(data);
     seedTrim4B(zoneBook);
+    if (!t4bFlag("rotation-optimizer-drop-40l")) {
+      for (const zone of zoneBook.zones) drop40L(zone.data);
+      t4bMark("rotation-optimizer-drop-40l");
+    }
     data = structuredClone(zoneBook.zones.find((zone) => zone.id === zoneBook.active).data);
     storageOk = Y(data);
   } catch {
@@ -2283,15 +2339,16 @@ async function runSolve() {
   await new Promise((r) => setTimeout(r, 30));
   try {
     const data = state.data;
+    const stations = openStations(data);
     const n = Math.floor(Math.random() * 1e6);
     const yesterday = data.avoidYesterdayEnabled ? ae(data) : null;
     const worked = ie(data);
     let best = null;
-    let bestTrain = K(data.operators, data.stations, data.pins);
+    let bestTrain = K(data.operators, stations, data.pins);
     let bestSeats = -1;
     for (let r = 0; r < 40; r++) {
       const seed = (n * 100003 + r * 7919) >>> 0;
-      const train = K(data.operators, data.stations, data.pins, r === 0 ? undefined : seed);
+      const train = K(data.operators, stations, data.pins, r === 0 ? undefined : seed);
       const ops = data.operators.map((person) => {
         const shifts = train.seats.filter((seat) => seat.name === person.name).map((seat) => seat.shift);
         if (!shifts.length) return person;
@@ -2302,7 +2359,7 @@ async function runSolve() {
           b3: person.b3 || shifts.includes(3),
         };
       });
-      const solved = je(ops, data.stations, worked, seed, yesterday, data.pins);
+      const solved = je(ops, stations, worked, seed, yesterday, data.pins);
       const seats = train.seats.length;
       if (!best || seats > bestSeats || (seats === bestSeats && solved.score < best.score)) {
         best = solved;
@@ -2317,7 +2374,8 @@ async function runSolve() {
       }
     }
     if (token !== solveGen || !best) return;
-    const stats = J(best.result, best.stations, best.available);
+    const result = stampClosed(best.result, data);
+    const stats = J(result, stations, best.available);
     remember();
     ui.picker = null;
     const gaps = stats.gaps.length;
@@ -2333,6 +2391,8 @@ async function runSolve() {
     ui.sheetMarks = { add: [], drop: [] };
     setSolve({
       ...best,
+      result,
+      stations: data.stations,
       stats,
       training: bestTrain.seats,
       trainingKey: ye(data.operators),
@@ -2361,7 +2421,8 @@ async function runCover() {
   await new Promise((r) => setTimeout(r, 30));
   try {
     const data = state.data;
-    const train = K(data.operators, data.stations, data.pins);
+    const stations = openStations(data);
+    const train = K(data.operators, stations, data.pins);
     const ops = data.operators.map((person) => {
       const shifts = train.seats.filter((seat) => seat.name === person.name).map((seat) => seat.shift);
       if (!shifts.length) return person;
@@ -2372,8 +2433,10 @@ async function runCover() {
         b3: person.b3 || shifts.includes(3),
       };
     });
-    const solved = We(ops, data.stations, current.result, data.pins);
+    const solved = We(ops, stations, current.result, data.pins);
     if (token !== solveGen) return;
+    solved.result = stampClosed(solved.result, data);
+    solved.stations = data.stations;
     let kept = 0;
     let placed = 0;
     let moved = 0;
@@ -2399,7 +2462,7 @@ async function runCover() {
     });
     state.data = next;
     if (token !== solveGen) return;
-    const stats = J(solved.result, solved.stations, solved.available);
+    const stats = J(solved.result, stations, solved.available);
     ui.picker = null;
     const gaps = stats.gaps.length;
     setMsg(
@@ -2446,6 +2509,7 @@ function applyGrid(grid, available, message, tone) {
 function pasteRota(text, station, shift) {
   const raw = String(text || "");
   if (!raw.trim()) return;
+  if (station && stationClosed(station)) return;
   const multi = raw.includes("\t") || raw.includes("\n") || raw.includes("·") || !station || !shift;
   const current = boardNow();
   remember();
@@ -2659,6 +2723,7 @@ function sheetOn(board, marks, name, station, shift) {
 function sessionJobs(board, seats, name, shift) {
   let count = 0;
   for (const station of board.stations) {
+    if (stationClosed(station)) continue;
     if (sheetOn(board, ui.sheetMarks, name, station, shift)) count += 1;
   }
   return count;
@@ -2698,12 +2763,13 @@ function toggleOldFloat(name, shift) {
 
 function currentSeats() {
   const data = state.data;
-  const live = K(data.operators, data.stations, data.pins);
+  const live = K(data.operators, openStations(data), data.pins);
   const key = ye(data.operators);
   return state.solve && state.solve.trainingKey === key && state.solve.training ? state.solve.training : live.seats;
 }
 
 function toggleSheet(name, station, shift) {
+  if (stationClosed(station)) return;
   const board = boardNow();
   const key = `${name}|${station}|${shift}`;
   const on = sheetOn(board, ui.sheetMarks, name, station, shift);
@@ -2732,7 +2798,12 @@ function oldExcel(data, board, seats) {
   return orderedPeople(data, board).map((person) => {
     const cells = [];
     for (const station of board.stations) {
+      const shut = stationClosed(station);
       for (const shift of [1, 2, 3]) {
+        if (shut) {
+          cells.push("");
+          continue;
+        }
         const on = sheetOn(board, ui.sheetMarks, person.name, station, shift);
         const train = seats.some((seat) => seat.name === person.name && seat.station === station && seat.shift === shift);
         cells.push(on || train ? "1" : "");
@@ -2741,7 +2812,7 @@ function oldExcel(data, board, seats) {
     }
     for (let index = 0; index < pad * 3; index += 1) cells.push("");
     for (const shift of [1, 2, 3]) {
-      const placed = board.stations.some((station) => sheetOn(board, ui.sheetMarks, person.name, station, shift));
+      const placed = board.stations.some((station) => !stationClosed(station) && sheetOn(board, ui.sheetMarks, person.name, station, shift));
       const on = !placed && !person.offline && floatOn(board, person.name, shift);
       cells.push(on ? "1" : "");
     }
@@ -2782,7 +2853,7 @@ function oldSheet(data, board, seats, changed, fill) {
   const vacStart = floatStart + 3;
   const absStart = vacStart + 3;
   const headStations = board.stations.map((station) => {
-    const cell = `<th class="stn" colspan="3" rowspan="2">${esc(station)}</th>`;
+    const cell = `<th class="stn${stationClosed(station) ? " shut" : ""}" colspan="3" rowspan="2">${esc(station)}</th>`;
     return gaps.includes(station) ? `${cell}<th class="stn" colspan="3" rowspan="2" title="37L hidden"></th>` : cell;
   }).join("");
   const headPad = Array.from({ length: pad }, () => `<th class="stn" colspan="3" rowspan="2"></th>`).join("");
@@ -2799,16 +2870,17 @@ function oldSheet(data, board, seats, changed, fill) {
       const qualified = !!(person.quals && person.quals[station] && !(person.blocked && person.blocked[station]));
       const training = !!(person.training && person.training[station] && !(person.quals && person.quals[station]) && !(person.blocked && person.blocked[station]));
       const gapsBefore = board.stations.slice(0, stationIndex).filter((item) => gaps.includes(item)).length;
+      const shut = stationClosed(station);
       const cells = [1, 2, 3].map((shift) => {
-        const on = sheetOn(board, ui.sheetMarks, person.name, station, shift);
-        const train = seats.some((seat) => seat.name === person.name && seat.station === station && seat.shift === shift);
+        const on = !shut && sheetOn(board, ui.sheetMarks, person.name, station, shift);
+        const train = !shut && seats.some((seat) => seat.name === person.name && seat.station === station && seat.shift === shift);
         const moved = on && changed.has(`${station}|${shift}`);
         const clash = on && (counts.get(`${station}|${shift}`) || 0) > 1;
-        const tone = clash ? "clash" : training ? "train" : (qualified || on) ? `c${shift}` : blocked ? "block" : "";
+        const tone = shut || clash ? "clash" : training ? "train" : (qualified || on) ? `c${shift}` : blocked ? "block" : "";
         const label = `${person.name}, ${station}, session ${shift}${on ? ", on" : train ? ", training" : ", empty"}`;
         const col = 5 + (stationIndex + gapsBefore) * 3 + (shift - 1);
-        const value = on || train ? "1" : "";
-        const toggle = person.name ? ` data-toggle="1" data-name="${esc(person.name)}" data-station="${esc(station)}" data-shift="${shift}"` : "";
+        const value = shut ? "" : on || train ? "1" : "";
+        const toggle = person.name && !shut ? ` data-toggle="1" data-name="${esc(person.name)}" data-station="${esc(station)}" data-shift="${shift}"` : "";
         return `<td class="box ${tone} ${shift === 1 ? "g1" : ""}${gridPicked(row, col)}" data-r="${row}" data-c="${col}" data-v="${value}"${toggle} aria-label="${esc(label)}">${value}${moved ? "·" : ""}</td>`;
       }).join("");
       if (!gaps.includes(station)) return cells;
@@ -2850,7 +2922,7 @@ function viewRota() {
   const data = state.data;
   const day = data.selectedDay || "mon";
   const days = S.map((id) => `<button type="button" data-act="day" data-day="${id}" class="day${id === day ? " on" : ""}" aria-pressed="${id === day}">${esc(N(id).slice(0, 3))}</button>`).join("");
-  const live = K(data.operators, data.stations, data.pins);
+  const live = K(data.operators, openStations(data), data.pins);
   const key = ye(data.operators);
   const savedTrain = state.solve && state.solve.trainingKey === key && state.solve.training ? state.solve.training : null;
   const seats = savedTrain || live.seats;
@@ -2911,19 +2983,21 @@ function viewRota() {
     return Object.values(counts).some((n) => n >= 2) || names.some((name) => !name) || [1, 2, 3].some((shift) => changed.has(`${station}|${shift}`));
   });
   const bodyRows = rows.map((station, row) => {
-    const names = [1, 2, 3].map((shift) => D(board.result[station], shift) || "");
+    const shut = stationClosed(station);
+    const names = shut ? ["", "", ""] : [1, 2, 3].map((shift) => D(board.result[station], shift) || "");
     const counts = {};
     names.forEach((name) => { if (name) counts[name] = (counts[name] || 0) + 1; });
     const cells = names.map((name, index) => {
       const shift = index + 1;
-      const changedCell = changed.has(`${station}|${shift}`);
+      const changedCell = !shut && changed.has(`${station}|${shift}`);
       const pinned = !!name && data.pins.some((pin) => pin.operator === name && pin.station === station && pin.shifts.includes(shift));
-      const tone = !name ? "empty" : counts[name] >= 3 ? "bad" : counts[name] === 2 ? "warn" : "";
+      const tone = shut ? "" : !name ? "empty" : counts[name] >= 3 ? "bad" : counts[name] === 2 ? "warn" : "";
       const mark = changedCell ? `<span class="dot" aria-hidden="true"></span>` : "";
       const shown = name ? `${mark}${esc(name)}${pinned ? " *" : ""}` : (changedCell ? mark : "—");
-      return `<td class="slot ${tone}${gridPicked(row, index + 1)}" data-r="${row}" data-c="${index + 1}" data-v="${esc(name)}" data-edit="1" data-station="${esc(station)}" data-shift="${shift}"><div class="slot-btn" aria-label="${esc(station)} shift ${shift}, ${esc(name || "empty")}${pinned ? ", pinned" : ""}${changedCell ? ", changed" : ""}. Paste or change">${shown}</div></td>`;
+      const edit = shut ? "" : ` data-edit="1"`;
+      return `<td class="slot ${tone}${gridPicked(row, index + 1)}" data-r="${row}" data-c="${index + 1}" data-v="${esc(name)}"${edit} data-station="${esc(station)}" data-shift="${shift}"><div class="slot-btn" aria-label="${esc(station)} shift ${shift}, ${esc(name || "empty")}${pinned ? ", pinned" : ""}${changedCell ? ", changed" : ""}${shut ? ", off" : ""}. Paste or change">${shown}</div></td>`;
     }).join("");
-    return `<tr><td class="rota-name${gridPicked(row, 0)}" data-r="${row}" data-c="0" data-v="${esc(station)}">${esc(station)}</td>${cells}</tr>`;
+    return `<tr class="${shut ? "shut" : ""}"><td class="rota-name${gridPicked(row, 0)}" data-r="${row}" data-c="0" data-v="${esc(station)}">${esc(station)}</td>${cells}</tr>`;
   }).join("");
   const empty = rows.length === 0 ? `<tr><td colspan="4" class="muted pad">No repeats or empty slots.</td></tr>` : "";
   return `<div class="stack">
@@ -2957,7 +3031,7 @@ function viewRota() {
           <tbody>${bodyRows}${empty}</tbody>
         </table>
       </div>`)}
-      <p class="fine">${ui.rotaStyle === "old" ? "Click a box and drag to the last box, the same as Excel. Only those cells are copied. Ctrl+C, then paste. A click without dragging still adds or removes a 1. On a phone, press and hold, then drag." : "Click a name and drag to the last name, the same as Excel. Only those cells are copied. Ctrl+C, then paste. On a phone, press and hold, then drag."}</p>
+      <p class="fine">${ui.rotaStyle === "old" ? "Drag across the boxes to copy them. Ctrl+C, then paste into Excel. A click still adds or removes a 1." : "Drag across the names to copy them. Ctrl+C, then paste into Excel."}</p>
     </section>
     <div class="grid2">
       <button type="button" class="btn" data-act="copy-excel">Copy for Excel</button>
@@ -3051,7 +3125,7 @@ function viewTeam() {
   const rows = data.operators.map((person, index) => ({ person, index })).filter(({ person }) => !q || person.name.toLowerCase().includes(q));
   const inn = data.operators.filter((person) => person.reg && !person.offline).length;
   const off = data.operators.filter((person) => person.offline).length;
-  const warn = K(data.operators, data.stations, data.pins).warning;
+  const warn = K(data.operators, openStations(data), data.pins).warning;
   const today = ui.teamView === "today"
     ? `<div class="stack">${rows.map(({ person, index }) => `<section class="card${person.offline ? " off" : ""}">
         <div class="row spread"><b class="truncate">${esc(person.name)}</b><span class="muted">${O(person)} skills</span></div>
@@ -3068,13 +3142,16 @@ function viewTeam() {
     </div>`
     : `<div class="stack">
       <p class="muted">Tap a square: empty, then T for training, then a green tick. A green tick is qualified and active. Tap again for a red cross: still qualified, but not active, so they stay off that job.</p>
-      <div class="scroll matrix-scroll"><table class="matrix"><thead><tr><th class="sticky">Name</th>${data.stations.map((station) => `<th>${esc(station)}</th>`).join("")}</tr></thead><tbody>
+      <div class="scroll matrix-scroll"><table class="matrix"><thead><tr><th class="sticky">Name</th>${data.stations.map((station) => {
+        const closed = stationClosed(station);
+        return `<th><button type="button" class="stn-btn ${closed ? "off" : "on"}" data-act="close-station" data-station="${esc(station)}" aria-pressed="${!closed}" aria-label="${esc(station)} ${closed ? "off" : "on"}">${esc(station)}</button></th>`;
+      }).join("")}</tr></thead><tbody>
         ${rows.map(({ person, index }) => `<tr><td class="sticky"><input class="name" aria-label="Name for row ${index + 1}" data-focus="name-${index}" data-field="op-name" data-i="${index}" value="${esc(person.name)}"></td>${data.stations.map((station) => {
           const kind = j(person, station);
           return `<td><div role="button" class="cell" aria-label="${esc(person.name)} ${esc(station)}: ${kind}" data-act="skill" data-i="${index}" data-station="${esc(station)}">${mark(kind)}</div></td>`;
         }).join("")}</tr>`).join("")}
       </tbody></table></div>
-      <p class="fine">Swipe sideways for every station.</p>
+      <p class="fine">Swipe sideways for every station. Tap a station name to turn it off. A red name is off and is left empty.</p>
     </div>`;
   return `<div class="stack">
     <div class="grid2">
@@ -3090,6 +3167,8 @@ function viewTeam() {
       <div class="pair"><input class="field" data-focus="new-station" data-field="new-station" maxlength="12" value="${esc(ui.newStation)}" placeholder="Station code" aria-label="New station code"><button type="button" class="btn" data-act="add-station">Add station</button></div>
       <div class="pair"><select class="field" aria-label="Operator to remove" data-field="remove-op">${`<option value="">Remove operator…</option>`}${data.operators.map((person, index) => `<option value="${index}"${String(index) === ui.removeOp ? " selected" : ""}>${esc(person.name)}</option>`).join("")}</select><button type="button" class="btn danger" data-act="remove-person">Remove</button></div>
       <div class="pair"><select class="field" aria-label="Station to remove" data-field="remove-stn"><option value="">Remove station…</option>${data.stations.map((station) => `<option${station === ui.removeStn ? " selected" : ""}>${esc(station)}</option>`).join("")}</select><button type="button" class="btn danger" data-act="remove-station">Remove</button></div>
+      <button type="button" class="btn block" data-act="move-open">${ui.moveOpen ? "Close" : "Move station"}</button>
+      ${ui.moveOpen ? `<div class="stack tight"><select class="field" aria-label="Station to move" data-field="move-station"><option value="">Station to move…</option>${data.stations.map((station) => `<option${station === ui.moveStation ? " selected" : ""}>${esc(station)}</option>`).join("")}</select><select class="field" aria-label="Where to put the station" data-field="move-at">${moveChoices(data.stations, ui.moveStation).map((spot) => `<option value="${spot.index}"${String(spot.index) === ui.moveAt ? " selected" : ""}>${esc(spot.label)}</option>`).join("")}</select><button type="button" class="btn" data-act="move-station">Put it here</button></div>` : ""}
       ${statusLine(ui.teamMsg, ui.teamTone)}
     </section>
   </div>`;
@@ -3405,7 +3484,7 @@ function onClick(event) {
   if (act === "copy-excel") {
     const board = boardNow();
     const data = state.data;
-    const live = K(data.operators, data.stations, data.pins);
+    const live = K(data.operators, openStations(data), data.pins);
     const key = ye(data.operators);
     const seats = state.solve && state.solve.trainingKey === key && state.solve.training ? state.solve.training : live.seats;
     const text = ui.rotaStyle === "old" ? oldExcel(data, board, seats) : ue(board.stations, board.result);
@@ -3530,10 +3609,59 @@ function onClick(event) {
     const code = ui.removeStn;
     update((data) => {
       data.stations = data.stations.filter((station) => station !== code);
+      data.closedStations = (data.closedStations || []).filter((station) => station !== code);
       data.pins = data.pins.filter((pin) => pin.station !== code);
     });
     ui.removeStn = "";
     teamNote("Station removed.", "ok");
+    render();
+    return;
+  }
+  if (act === "close-station") {
+    const code = button.dataset.station;
+    if (!code || !state.data.stations.includes(code)) return;
+    const closing = !stationClosed(code);
+    update((data) => {
+      const closed = new Set(data.closedStations || []);
+      if (closing) closed.add(code);
+      else closed.delete(code);
+      data.closedStations = data.stations.filter((station) => closed.has(station));
+    });
+    if (closing && state.solve) {
+      const result = { ...state.solve.result, [code]: { 1: null, 2: null, 3: null } };
+      const open = state.data.stations.filter((station) => station !== code && !(state.data.closedStations || []).includes(station));
+      setSolve({ ...state.solve, result, stats: J(result, open, state.solve.available) });
+    } else render();
+    return;
+  }
+  if (act === "move-open") {
+    ui.moveOpen = !ui.moveOpen;
+    render();
+    return;
+  }
+  if (act === "move-station") {
+    const code = ui.moveStation;
+    if (!code) {
+      teamNote("Choose a station to move.", "err");
+      render();
+      return;
+    }
+    update((data) => {
+      const list = data.stations.filter((station) => station !== code);
+      const at = Math.max(0, Math.min(Number(ui.moveAt) || 0, list.length));
+      list.splice(at, 0, code);
+      data.stations = list;
+      for (const plan of Object.values(data.dayPlans || {})) {
+        if (!plan || !plan.board) continue;
+        plan.board.stations = list.slice();
+        if (!plan.board.result[code]) plan.board.result[code] = {};
+      }
+    });
+    if (state.solve) {
+      state.solve.stations = state.data.stations.slice();
+      setSolve(state.solve);
+    }
+    teamNote(`${code} moved. The skills and the rota moved with it.`, "ok");
     render();
     return;
   }
@@ -3651,6 +3779,16 @@ function onChange(event) {
   }
   if (el.dataset && el.dataset.field === "remove-stn") {
     ui.removeStn = el.value;
+    return;
+  }
+  if (el.dataset && el.dataset.field === "move-station") {
+    ui.moveStation = el.value;
+    ui.moveAt = "0";
+    render();
+    return;
+  }
+  if (el.dataset && el.dataset.field === "move-at") {
+    ui.moveAt = el.value;
     return;
   }
   if (el.id === "file-input") {
