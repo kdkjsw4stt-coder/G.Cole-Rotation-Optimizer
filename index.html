@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<!-- pages 10 dec pc -->
 <!-- pages 10 dec closed 2 -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -48,6 +49,8 @@ b { font-weight: 600; }
 .top { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--canvas) 94%, transparent); backdrop-filter: blur(10px); padding: 4px 12px 8px; }
 .brand { margin: 0; text-align: right; font-size: 12px; color: var(--muted); }
 .zonebar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.pc-title { display: none; margin: 0; font-size: 14px; font-weight: 600; letter-spacing: 0.04em; }
+.zone-tools { display: flex; align-items: center; gap: 8px; }
 .zonebar label { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .zonebar select { max-width: 12rem; background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 12px; padding: 2px 6px; }
 .zone-new { min-height: 32px; border: 0; background: transparent; color: var(--muted); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; padding: 0 2px; }
@@ -56,7 +59,37 @@ b { font-weight: 600; }
 .tabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 4px; }
 .tab { min-height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; padding: 2px; }
 .tab.on { border-color: var(--action); background: var(--action-dim); color: var(--action-fg); }
+.tabs-wide { display: none; }
 .ico { width: 16px; height: 16px; }
+.phone-only { display: block; }
+.pc-team { display: none; }
+.help-pc { display: none; }
+@media (min-width: 800px) {
+  .pc-title { display: block; }
+  .zonebar { justify-content: space-between; }
+  .tabs { display: none; }
+  .tabs-wide { display: flex; gap: 4px; margin-top: 8px; }
+  .tab-wide { border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: 14px; font-weight: 500; padding: 8px 12px; }
+  .tab-wide.on { border-bottom-color: var(--action); color: var(--ink); }
+  .phone-only { display: none; }
+  .pc-team { display: block; }
+  .pc-team-scroll { max-height: calc(100dvh - 11rem); overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+  .pc-team .mini { min-height: 32px; min-width: 36px; padding: 2px 4px; }
+  .pc-team .cell { width: 32px; height: 32px; }
+  .pc-team .stn-btn { min-height: 28px; min-width: 0; padding: 2px 6px; }
+  .rota-layout { display: grid; grid-template-columns: 18rem minmax(0, 1fr); gap: 16px; align-items: start; }
+  .rota-side { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .rota-main { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+  .help-phone { display: none; }
+  .help-pc { display: block; }
+  .rota-main .scroll, .rota-main .old-scroll { max-height: calc(100dvh - 12rem); }
+  .rota-name, .rota thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--panel); }
+  .rota thead th:first-child { z-index: 3; background: var(--panel-2); }
+  .jobs { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; }
+}
+@media (min-width: 1280px) {
+  .jobs { grid-template-columns: 1fr 1fr 1fr; }
+}
 .main { padding: 12px 12px 28px; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .stack.tight { gap: 8px; }
@@ -2651,6 +2684,10 @@ function shell() {
     ["data", "Data"],
     ["help", "How"],
   ];
+  const navWide = tabs.map(([id, label]) => {
+    const on = state.tab === id;
+    return `<button type="button" role="tab" aria-selected="${on}" data-act="tab" data-tab="${id}" class="tab-wide${on ? " on" : ""}">${label}</button>`;
+  }).join("");
   const nav = tabs.map(([id, label]) => {
     const on = state.tab === id;
     return `<button type="button" role="tab" aria-selected="${on}" data-testid="tab-${id}" data-act="tab" data-tab="${id}" class="tab${on ? " on" : ""}">${icon(id)}<span>${label}</span></button>`;
@@ -2673,7 +2710,7 @@ function shell() {
   const hint = state.ready && state.hintOn
     ? `<div class="banner hint"><p>Add to Home Screen from the browser menu so this opens full screen. Then tap Solve.</p><button type="button" class="icon-btn" aria-label="Dismiss hint" data-act="dismiss-hint">${icon("x")}</button></div>`
     : "";
-  return `<header class="top"><div class="wrap"><div class="zonebar"><label for="zone">Zone</label><select id="zone" data-field="zone" aria-label="Zone">${zones}</select><button type="button" class="zone-new" data-act="zone-new">${ui.zoneOpen ? "Close" : "New"}</button><p class="brand">G.Cole</p></div>${zoneAdd}<div class="tabs" role="tablist" aria-label="Sections">${nav}</div></div></header><main class="wrap main">${warn}${hint}${body}</main>${overlays()}`;
+  return `<header class="top"><div class="wrap"><div class="zonebar"><p class="pc-title">Rotation</p><div class="zone-tools"><label for="zone">Zone</label><select id="zone" data-field="zone" aria-label="Zone">${zones}</select><button type="button" class="zone-new" data-act="zone-new">${ui.zoneOpen ? "Close" : "New"}</button><p class="brand">G.Cole</p></div></div>${zoneAdd}<div class="tabs" role="tablist" aria-label="Sections">${nav}</div><div class="tabs-wide" role="tablist" aria-label="Sections">${navWide}</div></div></header><main class="wrap main">${warn}${hint}${body}</main>${overlays()}`;
 }
 
 function stat(n, label, tone) {
@@ -3000,21 +3037,7 @@ function viewRota() {
     return `<tr class="${shut ? "shut" : ""}"><td class="rota-name${gridPicked(row, 0)}" data-r="${row}" data-c="0" data-v="${esc(station)}">${esc(station)}</td>${cells}</tr>`;
   }).join("");
   const empty = rows.length === 0 ? `<tr><td colspan="4" class="muted pad">No repeats or empty slots.</td></tr>` : "";
-  return `<div class="stack">
-    <div class="days">${days}</div>
-    ${trainBox}
-    <button type="button" class="btn primary block" data-testid="solve" data-act="solve" ${ui.solving ? "disabled" : ""}>${ui.solving ? "Solving…" : "Solve rotation"}</button>
-    <button type="button" class="btn block" data-testid="repair" data-act="cover" ${ui.solving || !state.solve ? "disabled" : ""}>Cover absence</button>
-    <div class="grid2">
-      <button type="button" class="btn" data-testid="unpin" data-act="unpin" ${ui.solving || data.pins.length === 0 ? "disabled" : ""}>Unpin all</button>
-      <button type="button" class="btn" data-testid="back" data-act="back" ${ui.solving || history.length === 0 ? "disabled" : ""}>${history.length ? `Back (${history.length})` : "Back"}</button>
-      <button type="button" class="btn span2" data-act="clear">Clear result</button>
-    </div>
-    <label class="check"><input type="checkbox" data-act="avoid" ${data.avoidYesterdayEnabled ? "checked" : ""}> Avoid yesterday's stations</label>
-    ${statusLine(ui.rotaMsg, ui.rotaTone)}
-    <p class="muted">${inn} in · ${offline} offline · ${data.stations.length} stations.${esc(cover)}</p>
-    ${stats}
-    <section class="card flush">
+  const sheet = `<section class="card flush">
       <div class="row spread">
         <h2>${ui.rotaStyle === "old" ? "Old style rotation" : "New style rotation"}</h2>
         <div class="style-switch" role="group" aria-label="Rotation layout">
@@ -3031,14 +3054,32 @@ function viewRota() {
           <tbody>${bodyRows}${empty}</tbody>
         </table>
       </div>`)}
-      <p class="fine">${ui.rotaStyle === "old" ? "Drag across the boxes to copy them. Ctrl+C, then paste into Excel. A click still adds or removes a 1." : "Drag across the names to copy them. Ctrl+C, then paste into Excel."}</p>
+      <p class="fine help-phone">${ui.rotaStyle === "old" ? "Click a box and drag to the last box, the same as Excel. Only those cells are copied. Ctrl+C, then paste. A click without dragging still adds or removes a 1. On a phone, press and hold, then drag." : "Click a name and drag to the last name, the same as Excel. Only those cells are copied. Ctrl+C, then paste. On a phone, press and hold, then drag."}</p>
+      <p class="fine help-pc">${ui.rotaStyle === "old" ? "Drag across the boxes to copy them. Ctrl+C, then paste into Excel. A click still adds or removes a 1." : "Drag across the names to copy them. Ctrl+C, then paste into Excel."}</p>
     </section>
     <div class="grid2">
       <button type="button" class="btn" data-act="copy-excel">Copy for Excel</button>
       <button type="button" class="btn" data-act="copy-message">Copy message</button>
     </div>
     ${board.stats && board.stats.filled > 0 ? `<button type="button" class="btn primary block" data-act="open-confirm">Confirm date</button>` : ""}
-    ${displayView(data, board, seats)}
+    ${displayView(data, board, seats)}`;
+  return `<div class="stack rota-layout">
+    <div class="rota-side">
+    <div class="days">${days}</div>
+    ${trainBox}
+    <button type="button" class="btn primary block" data-testid="solve" data-act="solve" ${ui.solving ? "disabled" : ""}>${ui.solving ? "Solving…" : "Solve rotation"}</button>
+    <button type="button" class="btn block" data-testid="repair" data-act="cover" ${ui.solving || !state.solve ? "disabled" : ""}>Cover absence</button>
+    <div class="grid2">
+      <button type="button" class="btn" data-testid="unpin" data-act="unpin" ${ui.solving || data.pins.length === 0 ? "disabled" : ""}>Unpin all</button>
+      <button type="button" class="btn" data-testid="back" data-act="back" ${ui.solving || history.length === 0 ? "disabled" : ""}>${history.length ? `Back (${history.length})` : "Back"}</button>
+      <button type="button" class="btn span2" data-act="clear">Clear result</button>
+    </div>
+    <label class="check"><input type="checkbox" data-act="avoid" ${data.avoidYesterdayEnabled ? "checked" : ""}> Avoid yesterday's stations</label>
+    ${statusLine(ui.rotaMsg, ui.rotaTone)}
+    <p class="muted">${inn} in · ${offline} offline · ${data.stations.length} stations.${esc(cover)}</p>
+    ${stats}
+    </div>
+    <div class="rota-main">${sheet}</div>
   </div>`;
 }
 
@@ -3153,14 +3194,24 @@ function viewTeam() {
       </tbody></table></div>
       <p class="fine">Swipe sideways for every station. Tap a station name to turn it off. A red name is off and is left empty.</p>
     </div>`;
+  const heads = data.stations.map((station) => {
+    const closed = stationClosed(station);
+    return `<th><button type="button" class="stn-btn ${closed ? "off" : "on"}" data-act="close-station" data-station="${esc(station)}" aria-pressed="${!closed}" aria-label="${esc(station)} ${closed ? "off" : "on"}">${esc(station)}</button></th>`;
+  }).join("");
+  const pcRows = rows.map(({ person, index }) => `<tr class="${person.offline ? "off" : ""}"><td class="sticky"><input class="name" aria-label="Name for row ${index + 1}" data-focus="pc-name-${index}" data-field="op-name" data-i="${index}" value="${esc(person.name)}"></td><td>${sessionButton(person, index)}</td><td>${flagButton(index, "offline", person.offline, "Off", "off")}</td><td>${flagButton(index, "b1", person.b1, "S1", "block")}</td><td>${flagButton(index, "b2", person.b2, "S2", "block")}</td><td>${flagButton(index, "b3", person.b3, "S3", "block")}</td>${data.stations.map((station) => {
+    const kind = j(person, station);
+    return `<td><div role="button" class="cell" aria-label="${esc(person.name)} ${esc(station)}: ${kind}" data-act="skill" data-i="${index}" data-station="${esc(station)}">${mark(kind)}</div></td>`;
+  }).join("")}</tr>`).join("");
+  const pcTeam = `<div class="pc-team"><div class="pc-team-scroll"><table class="matrix"><thead><tr><th class="sticky">Name</th><th>In</th><th>Off</th><th>S1</th><th>S2</th><th>S3</th>${heads}</tr></thead><tbody>${pcRows}</tbody></table></div><p class="fine">In, Off and S1–S3 sit next to the skills. Green station is used. Red station stays on the rota with nobody on it.</p></div>`;
   return `<div class="stack">
-    <div class="grid2">
+    <div class="phone-only"><div class="grid2">
       <button type="button" class="btn ${ui.teamView === "today" ? "primary" : ""}" data-act="team-view" data-view="today">Who is in</button>
       <button type="button" class="btn ${ui.teamView === "skills" ? "primary" : ""}" data-act="team-view" data-view="skills">Skills matrix</button>
-    </div>
+    </div></div>
     <input class="field" data-focus="team-query" data-field="team-query" value="${esc(ui.teamQuery)}" placeholder="Find a name" aria-label="Find a name">
     <p class="muted">${inn} in · ${off} offline · ${data.operators.length} people</p>
-    ${today}
+    <div class="phone-only">${today}</div>
+    ${pcTeam}
     <section class="card">
       <h2>Add or remove</h2>
       <div class="pair"><input class="field" data-focus="new-person" data-field="new-person" maxlength="40" value="${esc(ui.newPerson)}" placeholder="New person" aria-label="New person name"><button type="button" class="btn" data-act="add-person">Add person</button></div>
